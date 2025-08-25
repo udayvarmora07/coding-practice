@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <style>
+      body {
+        margin: 0;
+      }
+
+      #stats {
+        position: relative;
+        width: 100%;
+        height: 80px;
+      }
+
+      #main {
+        position: relative;
+        margin: 0;
+      }
+
+      #canvas-wrapper {
+        position: relative;
+      }
+    </style>
+  </head>
+  <body>
+    <video src="https://res.cloudinary.com/dugc5cj6q/video/upload/v1745315696/student-recordings/uszpxdxg1pf604tzkt5m.webm" width="600" height="450" autoplay muted></video>
+    <div id="stats"></div>
+    <div id="main">
+      <div class="container">
+        <div class="canvas-wrapper">
+          <canvas id="output"></canvas>
+          <video
+            id="video"
+            playsinline
+            style="
+              -webkit-transform: scaleX(-1);
+              transform: scaleX(-1);
+              visibility: hidden;
+              width: auto;
+              height: auto;
+            "
+          ></video>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.7.6/dat.gui.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stats.js/r16/Stats.min.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

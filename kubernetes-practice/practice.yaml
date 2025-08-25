@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: webapp-pod
+  labels:
+    app: my-webapp
+spec:
+  containers:
+    - name: web
+      image: nginx:latest
+      ports:
+        - containerPort: 80
+      envFrom:
+          - configMapRef:
+              name: webapp-config
+    - name: database
+      image: mongo:latest
+      env:
+        - name: MONGO_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: webapp-secret
+              key: username
+        - name: MONGO_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: webapp-secret
+              key: password
+      volumeMounts:
+        - name: db-data
+          mountPath: /data/db
+  volumes:
+    - name: db-data
+      persistentVolumeClaim:
+        claimName: webapp-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-service
+spec:
+  selector:
+    app: my-webapp
+  ports:  
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: webapp-ingress
+spec:
+  rules:
+    - host: www.example.com
+      https:
+        paths: 
+          - path: /
+            pathType: prefix
+            backend: 
+              service:
+                name: web-service
+                port:
+                  number: 80
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webapp-config
+data:
+  WEBAPP_ENV: abc
+  CONFIG_ENV: def
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: webapp-secret
+type: Opaque
+data:
+  username: base64-encoded-username
+  password: base64-encoded-password      
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: webapp-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi            

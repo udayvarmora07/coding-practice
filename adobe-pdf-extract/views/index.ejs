@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <form id="form" action="" method="post">
+        <input type="file" id="fileInput" name="fileInput">
+        <input type="submit" value="Upload">
+    </form>
+
+    <script>
+        // const fileInput = document.getElementById("fileInput");
+        const form = document.getElementById("form");
+        form.addEventListener("submit", async (e) => {
+            try {
+                e.preventDefault();
+
+                const formdata = new FormData(form);
+
+                const response = await fetch("/extract-pdf", {
+                    method: "POST",
+                    body: formdata
+                })
+
+                const result = await response.json();
+
+                if(response.ok) {
+
+                } else {
+
+                }
+            } catch (error) {
+                throw new Error(error)
+            }
+        })
+    </script>
+</body>
+</html>

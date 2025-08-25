@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <!-- studentExam.ejs -->
+
+    <video id="studentScreen" autoplay hidden></video>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      async function startScreenShare() {
+        try {
+          const screenStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { mediaSource: "screen" },
+            audio: false,
+          });
+
+          document.getElementById("studentScreen").srcObject = screenStream;
+
+          // send stream to server (next steps)
+          startWebSocketStreaming(screenStream);
+        } catch (err) {
+          alert("Screen sharing is mandatory. Please allow access.");
+          window.location.href = "/"; // redirect or prevent exam
+        }
+      }
+
+      startScreenShare();
+
+      const socket = io();
+      function startWebSocketStreaming(screenStream) {
+        const video = document.getElementById("studentScreen");
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+
+        video.onloadedmetadata = () => {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+
+          // Capture and send frames at interval
+          setInterval(() => {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = canvas.toDataURL("image/webp", 0.5); // base64 string
+            console.log("imageData: ", imageData);
+            socket.emit("screen-data", imageData); // send to server
+          }, 300); // adjust frame rate for performance
+        };
+      }
+    </script>
+  </body>
+</html>

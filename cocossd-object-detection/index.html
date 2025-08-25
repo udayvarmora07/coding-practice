@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Document</title>
+    <style>
+      #container {
+        margin: 0px auto;
+        border: 10px #333 solid;
+      }
+      #videoElement {
+        width: 500px;
+        height: 375px;
+        background-color: #666;
+      }
+      #canvas {
+        width: 500px;
+        height: 375px;
+        background-color: #666;
+      }
+      #videoContainer {
+        margin: 0px auto;
+        width: 500px;
+        height: 375px;
+        border: 10px #333 solid;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="videoContainer">
+      <video autoplay="true" id="video" style="display: none"></video>
+      <canvas id="canvasElement" width="640" height="480"></canvas>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"> </script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"> </script>
+    <script src="cocossd.js" type="module"></script>
+  </body>
+</html>

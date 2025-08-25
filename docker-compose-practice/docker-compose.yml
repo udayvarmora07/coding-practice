@@ -1,0 +1,30 @@
+version: '3'
+
+services:
+  nodeapp:
+    image: node:latest
+    container_name: nodeapp
+    restart: always
+    command: sh -c "npm install && npm start"
+    ports:
+      - 3001:3000
+    working_dir: /myapp
+    environment:
+      MYSQL_HOST: mongodb
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: practiceDB
+    volumes:
+      - ./:./data
+  
+  mongodb:
+    image: mongo:latest
+    container_name: mongodb
+    restart: always
+    ports:
+      - 27017:27017
+    volumes:
+      - ./mongo:./data/db
+
+volumes:
+  mongodb:

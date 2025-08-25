@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Exam Page</title>
+    <link rel="stylesheet" href="/css/examPage/examPage.css" />
+  </head>
+  <body>
+    <canvas id="canvas" width="300px" height="300px"></canvas>
+    <video id="videoTag" autoplay muted hidden></video>
+    <video id="webCam" autoplay muted hidden></video>
+    <div class="startBtnDiv" id="startBtnDiv">
+      <Button id="startBtn">Start Exam</Button>
+    </div>
+
+    <div id="questionAnswerDiv" class="hideDiv">
+      <div id="timer">timer</div>
+      <div id="question"></div>
+      <div id="answerOptions"></div>
+
+      <div id="prevNextBtnDiv">
+        <button type="button" id="prevBtn"><< Prev</button>
+        <button type="button" id="nextBtn">Next >></button>
+        <button type="button" id="submitBtn">Submit</button>
+      </div>
+    </div>
+
+    <div id="attendedQuestionsBoxesDiv" class="hideDiv">
+      <div id="boxes"></div>
+      <div id="attendedQuestionsInfo">
+        <div>total questions : <span id="totalQuestions"></span></div>
+        <div>Attended questions : <span id="attendedQuestions">0</span></div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface"></script>
+    <script>
+      let questions = [];
+      let counter = 0;
+      let qId = 0;
+      let arr;
+      let recordedChunks = [];
+      const videoTag = document.getElementById("videoTag");
+      let recordingOngoing = false;
+      let mediaRecorder;
+      let webCamStream;
+      const webCam = document.getElementById("webCam");
+      let model;
+      let canvas = document.getElementById("canvas");
+      let ctx;
+
+      const detectFaces = async () => {
+        try {
+          const returnTensors = false;
+          const flipHorizontal = true;
+          const annotateBoxes = true;
+  
+          const prediction = await model.estimateFaces(
+            webCam,
+            returnTensors,
+            flipHorizontal,
+            annotateBoxes
+          );
+          console.log("prediction: ", prediction);
+  
+          if (prediction.length > 0) {
+            ctx.drawImage(webCam, 0, 0, 300, 300);
+  
+            prediction.forEach((p) => {
+              console.log("pred: ", p);
+              if (returnTensors) {
+                p.topLeft = p.topLeft.arraySync();
+                p.bottomRight =
+                  p.bottomRight.arraySync();
+                if (annotateBoxes) {
+                  p.landmarks = p.landmarks.arraySync();
+                }
+              }
+  
+              ctx.beginPath();
+              ctx.lineWidth = "3";
+              ctx.strokeStyle = "yellow";
+              ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+  
+              ctx.fillRect(
+                p.topLeft[0],
+                p.topLeft[1],
+                p.bottomRight[0] - p.topLeft[0],
+                p.bottomRight[1] - p.topLeft[1]
+              );
+              ctx.stroke();
+  
+              ctx.fillStyle = "blue";
+              p.landmarks.forEach((l) => {
+                ctx.fillRect(l[0], l[1], 5, 5);
+              });
+            });
+          }
+        } catch (error) {
+          console.log(error);
+          throw new Error(error);
+        }
+      };
+
+      async function startScreenRecording() {
+        try {
+          let stream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+          });
+          webCamStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: 300, height: 300 },
+            audio: false,
+          });
+          if (
+            stream.getVideoTracks()[0].getSettings().displaySurface !==
+            "monitor"
+          ) {
+            let tracks = stream.getTracks();
+            tracks.forEach((track) => track.stop());
+            stream = null;
+
+            let webCamTracks = webCamStream.getTracks();
+            webCamTracks.forEach((webCamTrack) => webCamTrack.stop());
+            webCamStream = null;
+
+            alert("Selection of entire screen is compulsory!");
+            return [stream, webCamStream];
+          } else {
+            videoTag.srcObject = await stream;
+            webCam.srcObject = await webCamStream;
+
+            webCam.play();
+            mediaRecorder = new MediaRecorder(stream);
+
+            ctx = canvas.getContext("2d");
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+            webCam.addEventListener("loadeddata", async () => {
+              model = await blazeface.load();
+
+              setInterval(detectFaces, 100);
+            });
+
+            mediaRecorder.onstart = () => {
+              if (document.fullScreenElement) {
+                document.exitFullscreen();
+              } else {
+                document.documentElement.requestFullscreen();
+                navigator.keyboard.lock();
+              }
+            };
+
+            mediaRecorder.start();
+
+            return [stream, webCamStream];
+          }
+        } catch (error) {
+          if (error.name == "NotAllowedError") {
+            return;
+          }
+
+          console.log(error);
+          throw new Error(error);
+        }
+      }
+
+      async function stopScreenRecording() {
+        try {
+          webCamStream.getTracks().forEach((track) => track.stop());
+          mediaRecorder.stop();
+
+          mediaRecorder.ondataavailable = (e) => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(e.data);
+            console.log(Date.now());
+            a.download = `exam-screen-recording-${Date.now()}.webm`;
+            a.click();
+          };
+        } catch (error) {
+          console.log(error);
+          throw new Error(error);
+        }
+      }
+
+      let examDuration;
+
+      async function examSidebarDetails() {
+        try {
+          let examId = "<%= examId %>";
+          let result = await fetch("/api/start-exam/exam-sidebar-details", {
+            method: "post",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ examId: examId }),
+          });
+
+          let response = await result.json();
+
+          examDuration = response.data.examDetails[0].duration;
+
+          document.getElementById("examName").innerHTML =
+            response.data.examDetails[0].exam_name;
+
+          document.getElementById("examDescription").innerHTML =
+            response.data.examDetails[0].exam_description;
+
+          document.getElementById("examDuration").innerHTML =
+            response.data.examDetails[0].duration;
+
+          document.getElementById("examTotalMarks").innerHTML =
+            response.data.examDetails[0].total_marks;
+
+          document.getElementById("examPassingMarks").innerHTML =
+            response.data.examDetails[0].passing_marks;
+
+          document.getElementById("examCreatedBy").innerHTML =
+            response.data.adminName[0].first_name +
+            " " +
+            response.data.adminName[0].last_name;
+        } catch (err) {
+          console.log("error in examSidebarDetails");
+          console.log(err);
+        }
+      }
+
+      async function getQuestions() {
+        try {
+          let examId = "<%= examId %>";
+          let result = await fetch("/api/start-exam/get-questions", {
+            method: "post",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ examId: examId }),
+          });
+
+          let response = await result.json();
+
+          return response.data;
+        } catch (err) {
+          console.log("error in getQuestions");
+          console.log(err);
+        }
+      }
+
+      function showQuestionAndOptions(index) {
+        console.log("questions: ", questions);
+
+        document.getElementById("question").innerHTML =
+          questions[index]["questionText"];
+
+        if (questions[index]["questionType"] == "Subjective") {
+          document.getElementById(
+            "answerOptions"
+          ).innerHTML = `<input type="text" name="studentAns" id="studentAns">`;
+
+          document
+            .getElementById("studentAns")
+            .addEventListener("change", () => {
+              if (document.getElementById("studentAns").value.trim() == "") {
+                document
+                  .getElementById(counter + 1)
+                  .classList.remove("filled-square");
+                document.getElementById("attendedQuestions").innerHTML =
+                  parseInt(
+                    document.getElementById("attendedQuestions").innerHTML
+                  ) - 1;
+              } else {
+                document
+                  .getElementById(counter + 1)
+                  .classList.add("filled-square");
+                if (arr[counter] == "") {
+                  document.getElementById("attendedQuestions").innerHTML =
+                    parseInt(
+                      document.getElementById("attendedQuestions").innerHTML
+                    ) + 1;
+                }
+              }
+            });
+        } else {
+          let htmlStr = ``;
+          for (let i = 0; i < questions[index]["options"].length; i++) {
+            htmlStr += `<div><input type="radio" id="${questions[index]["options"][i]["optionText"]}" value="${questions[index]["options"][i]["optionText"]}" name="answerOption">
+                <label for="a">${questions[index]["options"][i]["optionText"]}</label></div>`;
+          }
+          document.getElementById("answerOptions").innerHTML = htmlStr;
+        }
+      }
+
+      function checkForDisablingButton() {
+        if (counter == questions.length - 1) {
+          document.getElementById("nextBtn").disabled = true;
+        } else {
+          document.getElementById("nextBtn").disabled = false;
+        }
+        if (counter == 0) {
+          document.getElementById("prevBtn").disabled = true;
+        } else {
+          document.getElementById("prevBtn").disabled = false;
+        }
+      }
+
+      function getBoxes(qId) {
+        document.getElementById("boxes").innerHTML = "";
+        for (let i = 0; i < questions.length; i++) {
+          document.getElementById(
+            "boxes"
+          ).innerHTML += `<button onclick="boxBtnClick(${
+            i + 1
+          }, ${qId})" class="square" id="${i + 1}">${i + 1}</button>`;
+
+          if (!arr[i] == "") {
+            document.getElementById(i + 1)?.classList.add("filled-square");
+            fillBoxOnOptionSelect(qId);
+          }
+        }
+      }
+
+      function boxBtnClick(btnId, qId) {
+        counter = qId;
+        if (questions[counter]["questionType"] == "Subjective") {
+          arr[counter] = document.getElementById("studentAns").value;
+        } else {
+          if (
+            document
+              .getElementById("answerOptions")
+              .querySelector('input[name="answerOption"]:checked')
+          ) {
+            arr[counter] = document
+              .getElementById("answerOptions")
+              .querySelector('input[name="answerOption"]:checked').value;
+          } else {
+            arr[counter] = "";
+          }
+        }
+        counter = btnId - 1;
+        qId = btnId - 1;
+        showQuestionAndOptions(counter);
+        getBoxes(qId);
+        checkForDisablingButton();
+        if (questions[counter]["questionType"] == "Subjective") {
+          document.getElementById("studentAns").value = arr[counter];
+        } else if (arr[counter] != "") {
+          document.getElementById(arr[counter]).checked = true;
+        }
+      }
+
+      function fillBoxOnOptionSelect(qId) {
+        document.querySelectorAll('[type="radio"]').forEach((option) => {
+          option.addEventListener("change", () => {
+            document.getElementById(qId + 1).classList.add("filled-square");
+            document.getElementById("attendedQuestions").innerHTML =
+              parseInt(document.getElementById("attendedQuestions").innerHTML) +
+              1;
+          });
+        });
+      }
+
+      async function submitBtnClicked() {
+        try {
+          if (questions[counter]["questionType"] == "Subjective") {
+            arr[counter] = document.getElementById("studentAns").value;
+          } else {
+            if (
+              document
+                .getElementById("answerOptions")
+                .querySelector('input[name="answerOption"]:checked')
+            ) {
+              arr[counter] = document
+                .getElementById("answerOptions")
+                .querySelector('input[name="answerOption"]:checked').value;
+            } else {
+              arr[counter] = "";
+            }
+          }
+          let questionIds = [];
+          for (let i = 0; i < questions.length; i++) {
+            questionIds.push(questions[i]["questionId"]);
+          }
+          let examId = "<%= examId %>";
+          if (confirm("Are you sure you want to submit?")) {
+            await stopScreenRecording();
+            clearInterval(time);
+            let result = await fetch("/api/start-exam/student-answers", {
+              method: "post",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                studentAnswers: arr,
+                studentId: sessionStorage.id,
+                examId: examId,
+                questionIds: questionIds,
+              }),
+            });
+            let response = await result.json();
+            if (response.success) {
+              alert(response.message);
+              location.href = "/student/manageExam";
+            } else {
+              alert("Something went wrong please try again!!");
+            }
+          }
+        } catch (err) {
+          console.log("error in submitBtnClicked");
+          console.log(err);
+        }
+      }
+
+      async function exitExam() {
+        try {
+          if (questions[counter]["questionType"] == "Subjective") {
+            arr[counter] = document.getElementById("studentAns").value;
+          } else {
+            if (
+              document
+                .getElementById("answerOptions")
+                .querySelector('input[name="answerOption"]:checked')
+            ) {
+              arr[counter] = document
+                .getElementById("answerOptions")
+                .querySelector('input[name="answerOption"]:checked').value;
+            } else {
+              arr[counter] = "";
+            }
+          }
+          let questionIds = [];
+          for (let i = 0; i < questions.length; i++) {
+            questionIds.push(questions[i]["questionId"]);
+          }
+          let examId = "<%= examId %>";
+          await stopScreenRecording();
+          clearInterval(time);
+          let result = await fetch("/api/start-exam/student-answers", {
+            method: "post",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              studentAnswers: arr,
+              studentId: sessionStorage.id,
+              examId: examId,
+              questionIds: questionIds,
+            }),
+          });
+          let response = await result.json();
+          if (response.success) {
+            location.href = "/student/manageExam";
+          } else {
+            alert("Something went wrong please try again!!");
+          }
+        } catch (err) {
+          console.log("error in exitExam");
+          console.log(err);
+        }
+      }
+      let time;
+      function startTimer(duration, display) {
+        let start = Date.now(),
+          diff,
+          minutes,
+          seconds;
+
+        async function timer() {
+          diff = duration - (((Date.now() - start) / 1000) | 0);
+          minutes = (diff / 60) | 0;
+          seconds = diff % 60 | 0;
+          minutes = minutes < 10 ? "0" + minutes : minutes;
+          seconds = seconds < 10 ? "0" + seconds : seconds;
+          display.textContent = minutes + ":" + seconds;
+          if (diff < 0) {
+            start = Date.now() + 1000;
+          }
+          if (minutes == 0 && seconds == 0) {
+            clearInterval(time);
+            alert("time over");
+            let questionIds = [];
+            for (let i = 0; i < questions.length; i++) {
+              questionIds.push(questions[i]["questionId"]);
+            }
+            let examId = "<%= examId %>";
+            let result = await fetch("/api/start-exam/student-answers", {
+              method: "post",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                studentAnswers: arr,
+                studentId: sessionStorage.id,
+                examId: examId,
+                questionIds: questionIds,
+              }),
+            });
+            let response = await result.json();
+            if (response.success) {
+              alert(response.message);
+              location.href = "/student/manageExam";
+            } else {
+              alert("Something went wrong please try again!!");
+            }
+          }
+        }
+        timer();
+        time = setInterval(timer, 1000);
+      }
+      window.addEventListener("keydown", (e) => {
+        if (e.keyCode == 27 || e.keyCode == 122) {
+          return false;
+        }
+      });
+      let interval;
+      let fullScreenOffCount = 0;
+      document.addEventListener("fullscreenchange", () => {
+        if (!document.fullscreenElement) {
+          fullScreenOffCount++;
+          console.log("fullScreenOffCount: ", fullScreenOffCount);
+          if (browserTabChangeCount > 0) {
+            console.log("inside exit exam");
+            exitExam();
+          }
+          window.onblur = (e) => {
+            exitExam();
+          };
+          interval = setInterval(() => {
+            if (oldX != window.screenX || oldY != window.screenY) {
+              console.log("Window screen size changes!");
+              exitExam();
+            }
+            oldX = window.screenX;
+            oldY = window.screenY;
+          }, 500);
+        } else {
+          clearInterval(interval);
+        }
+      });
+
+      let browserTabChangeCount = 0;
+      document.addEventListener("visibilitychange", (e) => {
+        if (document.hidden) {
+          browserTabChangeCount++;
+          console.log("browserTabChangeCount: ", browserTabChangeCount);
+        } else {
+          if (browserTabChangeCount > 0 || fullScreenOffCount > 3) {
+            exitExam();
+          }
+        }
+      })
+      let oldX;
+      let oldY;
+      window.addEventListener("load", (e) => {
+        oldX = window.screenX;
+        oldY = window.screenY;
+        console.log(
+          "connection speed: ",
+          window.navigator.connection.effectiveType
+        );
+      });
+
+      document
+        .getElementById("startBtn")
+        .addEventListener("click", async () => {
+          const [stream, webCamStream] = await startScreenRecording();
+          if (stream == null && webCamStream == null) {
+            console.log("------------------------");
+            webCam.pause();
+            webCam.src = "";
+            webCam.remove();
+            return;
+          }
+          document
+            .getElementById("startBtnDiv")
+            .classList.remove("startBtnDiv");
+          document.getElementById("startBtnDiv").classList.add("hideDiv");
+          document
+            .getElementById("attendedQuestionsBoxesDiv")
+            .classList.remove("hideDiv");
+          document
+            .getElementById("attendedQuestionsBoxesDiv")
+            .classList.add("attendedQuestionsBoxesDiv");
+          document
+            .getElementById("questionAnswerDiv")
+            .classList.remove("hideDiv");
+          document
+            .getElementById("questionAnswerDiv")
+            .classList.add("questionAnswerDiv");
+
+          window.addEventListener("copy", (e) => {
+            e.preventDefault();
+          });
+          window.addEventListener("cut", (e) => {
+            e.preventDefault();
+          });
+          window.addEventListener("paste", (e) => {
+            e.preventDefault();
+          });
+          window.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+          });
+
+          await examSidebarDetails();
+
+          questions = await getQuestions();
+          arr = Array(questions.length).fill("");
+          console.log(arr);
+          console.log(questions);
+
+          document.getElementById("totalQuestions").innerHTML =
+            questions.length;
+
+          showQuestionAndOptions(counter);
+          checkForDisablingButton();
+          getBoxes(qId);
+
+          document.getElementById("prevBtn").addEventListener("click", () => {
+            if (questions[counter]["questionType"] == "Subjective") {
+              arr[counter] = document.getElementById("studentAns").value;
+            } else {
+              if (
+                document
+                  .getElementById("answerOptions")
+                  .querySelector('input[name="answerOption"]:checked')
+              ) {
+                arr[counter] = document
+                  .getElementById("answerOptions")
+                  .querySelector('input[name="answerOption"]:checked').value;
+              } else {
+                arr[counter] = "";
+              }
+            }
+            counter--;
+            showQuestionAndOptions(counter);
+            getBoxes(counter);
+            checkForDisablingButton();
+            if (questions[counter]["questionType"] == "Subjective") {
+              document.getElementById("studentAns").value = arr[counter];
+            } else if (arr[counter] != "") {
+              document.getElementById(arr[counter]).checked = true;
+            }
+          });
+
+          document.getElementById("nextBtn").addEventListener("click", () => {
+            console.log("counter: ", counter);
+            if (questions[counter]["questionType"] == "Subjective") {
+              arr[counter] = document.getElementById("studentAns").value;
+            } else {
+              if (
+                document
+                  .getElementById("answerOptions")
+                  .querySelector('input[name="answerOption"]:checked')
+              ) {
+                arr[counter] = document
+                  .getElementById("answerOptions")
+                  .querySelector('input[name="answerOption"]:checked').value;
+              } else {
+                arr[counter] = "";
+              }
+            }
+            counter++;
+            showQuestionAndOptions(counter);
+            getBoxes(counter);
+            checkForDisablingButton();
+            if (questions[counter]["questionType"] == "Subjective") {
+              document.getElementById("studentAns").value = arr[counter];
+            } else if (arr[counter] != "") {
+              document.getElementById(arr[counter]).checked = true;
+            }
+          });
+
+          document
+            .getElementById("submitBtn")
+            .addEventListener("click", submitBtnClicked);
+          startTimer(60 * examDuration, document.getElementById("timer"));
+        });
+    </script>
+  </body>
+</html>
+
+
+using above code there are camera working perfect, canvas visible but there are no face detection so give me complete code

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <h2>Hello Uday...</h2>
+    <video id="video" autoplay playsinline muted></video>
+    <button id="startBtn">Start</button>
+    <button id="stopBtn">Stop</button>
+
+    <script>
+        let copyCount = 0;
+        let contextMenuCount = 0;
+        let pasteCount = 0;
+
+        window.addEventListener("copy", (e) => {
+            e.preventDefault();
+            copyCount++;
+            console.log("Copy is Disabled for window- ", copyCount);
+        })
+
+        window.addEventListener("contextmenu", (e) => {
+            e.preventDefault()
+            contextMenuCount++;
+            console.log("Context menu is disabled for whole window- ", contextMenuCount);
+        })
+
+        window.addEventListener("paste", (e) => {
+            e.preventDefault();
+            pasteCount++;
+            console.log("Text Selecting is disabled for whole window- ", pasteCount);
+        })
+
+        const videoElement = document.getElementById("video");
+        document.getElementById("startBtn").addEventListener("click", async (e) => {
+
+
+            // document.getElementById("video").srcObject = await navigator.mediaDevices.getDisplayMedia({
+            //     video: {
+            //         displaySurface: "monitor",
+            //         cursor: "always",
+            //         height: 1000,
+            //         width: 1200
+            //     },
+            //     audio: {
+            //         echoCancellation: true,
+            //         noiseSuppression: true,
+            //     },
+            //     surfaceSwitching: ""
+            // })
+
+            videoElement.srcObject = await navigator.mediaDevices.getDisplayMedia()
+            if(videoElement.srcObject.getVideoTracks()[0].getSettings().displaySurface !== 'monitor') {
+                let tracks = videoElement.srcObject.getTracks();
+                tracks.forEach(track => track.stop());
+                videoElement.srcObject = null;
+                throw 'Selection of entire screen mandatory!';
+            }
+            const recorder = new MediaRecorder(videoElement.srcObject);
+            recorder.start();
+
+            const [video] = videoElement.srcObject.getVideoTracks();
+            video.addEventListener("ended", () => {
+                recorder.stop();    
+                recorder.addEventListener("dataavailable", (e) => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(e.data);
+                    a.download = "exam-screen-recording.webm";
+                    a.click();
+                    document.querySelector("body").appendChild(a);
+                })
+            })
+
+        })
+    </script>
+</body>
+
+</html>
